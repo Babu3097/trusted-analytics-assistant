@@ -75,7 +75,7 @@ def compile_sql(spec: QuerySpec, catalog: dict = None):
         # ties broken by the dimensions so the same question always gives the same row order
         sql += "".join(f", {d}" for d in spec.dimensions if d != spec.order_by)
     elif spec.dimensions:
-        sql += " ORDER BY 1"
+        sql += " ORDER BY " + ", ".join(str(i + 1) for i in range(len(spec.dimensions)))
     if spec.limit:
         sql += f" LIMIT {int(spec.limit)}"
     return sql, params

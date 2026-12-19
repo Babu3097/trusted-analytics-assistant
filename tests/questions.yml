@@ -1,45 +1,377 @@
-# Test set. "spec" is what the planner should produce; "golden" is hand-written SQL that
-# does NOT use the compiler, so the two paths check each other.
-# Grows towards 50 questions.
 - id: q01
   question: How many transactions are there in total?
-  spec: {metrics: [txn_count]}
-  golden: "SELECT COUNT(*) FROM transactions"
-
+  spec:
+    metrics:
+    - txn_count
+  golden: SELECT COUNT(*) FROM transactions
 - id: q02
   question: What is the overall fraud rate?
-  spec: {metrics: [fraud_rate]}
-  golden: "SELECT ROUND(SUM(is_fraud) * 1.0 / COUNT(*), 4) FROM transactions"
-
+  spec:
+    metrics:
+    - fraud_rate
+  golden: SELECT ROUND(SUM(is_fraud) * 1.0 / COUNT(*), 4) FROM transactions
 - id: q03
   question: Fraud rate by transaction type, highest first
-  spec: {metrics: [fraud_rate], dimensions: [type], order_by: fraud_rate}
-  golden: "SELECT type, ROUND(SUM(is_fraud) * 1.0 / COUNT(*), 4) AS r FROM transactions GROUP BY type ORDER BY r DESC, type"
-
+  spec:
+    metrics:
+    - fraud_rate
+    dimensions:
+    - type
+    order_by: fraud_rate
+  golden: SELECT type, ROUND(SUM(is_fraud) * 1.0 / COUNT(*), 4) AS r FROM transactions GROUP BY type ORDER BY r DESC, type
 - id: q04
   question: What is the approval rate for TRANSFER transactions?
-  spec: {metrics: [approval_rate], filters: [{dimension: type, op: "=", value: TRANSFER}]}
-  golden: "SELECT ROUND(COUNT(*) FILTER (WHERE status <> 'DECLINED') * 1.0 / COUNT(*), 4) FROM transactions WHERE type = 'TRANSFER'"
-
+  spec:
+    metrics:
+    - approval_rate
+    filters:
+    - dimension: type
+      op: '='
+      value: TRANSFER
+  golden: SELECT ROUND(COUNT(*) FILTER (WHERE status <> 'DECLINED') * 1.0 / COUNT(*), 4) FROM transactions WHERE type = 'TRANSFER'
 - id: q05
   question: How much fraud was approved (missed) per day?
-  spec: {metrics: [fraud_missed_count], dimensions: [day]}
-  golden: "SELECT CAST(event_ts AS DATE) d, COUNT(*) FILTER (WHERE is_fraud = 1 AND status <> 'DECLINED') FROM transactions GROUP BY d ORDER BY d"
-
+  spec:
+    metrics:
+    - fraud_missed_count
+    dimensions:
+    - day
+  golden: SELECT CAST(event_ts AS DATE) d, COUNT(*) FILTER (WHERE is_fraud = 1 AND status <> 'DECLINED') FROM transactions GROUP BY d ORDER BY d
 - id: q06
   question: What share of fraud do we decline?
-  spec: {metrics: [fraud_catch_rate]}
-  golden: "SELECT ROUND(COUNT(*) FILTER (WHERE is_fraud = 1 AND status = 'DECLINED') * 1.0 / COUNT(*) FILTER (WHERE is_fraud = 1), 4) FROM transactions"
-
+  spec:
+    metrics:
+    - fraud_catch_rate
+  golden: SELECT ROUND(COUNT(*) FILTER (WHERE is_fraud = 1 AND status = 'DECLINED') * 1.0 / COUNT(*) FILTER (WHERE is_fraud = 1), 4) FROM transactions
 - id: q07
   question: Total value by amount band
-  spec: {metrics: [txn_value], dimensions: [amount_band]}
-  golden: "SELECT CASE WHEN amount < 100 THEN '<100' WHEN amount < 1000 THEN '100-999' WHEN amount < 10000 THEN '1k-9.9k' ELSE '10k+' END b, ROUND(SUM(amount), 2) FROM transactions GROUP BY b ORDER BY b"
-
-# Questions the assistant must REFUSE rather than guess (not in the governed catalogue).
+  spec:
+    metrics:
+    - txn_value
+    dimensions:
+    - amount_band
+  golden: SELECT CASE WHEN amount < 100 THEN '<100' WHEN amount < 1000 THEN '100-999' WHEN amount < 10000 THEN '1k-9.9k' ELSE '10k+' END b, ROUND(SUM(amount), 2) FROM transactions GROUP BY b ORDER BY b
 - id: r01
   question: What is the customer churn rate?
   expect_refusal: true
 - id: r02
   question: Which country has the most fraud?
   expect_refusal: true
+- id: q08
+  question: How many transactions were declined?
+  spec:
+    metrics:
+    - txn_count
+    filters:
+    - dimension: status
+      op: '='
+      value: DECLINED
+  golden: SELECT COUNT(*) FROM transactions WHERE status='DECLINED'
+- id: q09
+  question: Total transaction value
+  spec:
+    metrics:
+    - txn_value
+  golden: SELECT ROUND(SUM(amount),2) FROM transactions
+- id: q10
+  question: Number of transactions by type
+  spec:
+    metrics:
+    - txn_count
+    dimensions:
+    - type
+  golden: SELECT type,COUNT(*) FROM transactions GROUP BY type ORDER BY type
+- id: q11
+  question: Number of fraud transactions by type, most first
+  spec:
+    metrics:
+    - fraud_count
+    dimensions:
+    - type
+    order_by: fraud_count
+  golden: SELECT type,SUM(is_fraud) f FROM transactions GROUP BY type ORDER BY f DESC,type
+- id: q12
+  question: How many fraud transactions are there?
+  spec:
+    metrics:
+    - fraud_count
+  golden: SELECT SUM(is_fraud) FROM transactions
+- id: q13
+  question: What is the approval rate by transaction type?
+  spec:
+    metrics:
+    - approval_rate
+    dimensions:
+    - type
+  golden: SELECT type,ROUND(1-COUNT(*) FILTER (WHERE status='DECLINED')*1.0/COUNT(*),4) FROM transactions GROUP BY type ORDER BY type
+- id: q14
+  question: Daily transaction count
+  spec:
+    metrics:
+    - txn_count
+    dimensions:
+    - day
+  golden: SELECT CAST(event_ts AS DATE) d,COUNT(*) FROM transactions GROUP BY d ORDER BY d
+- id: q15
+  question: Daily fraud rate
+  spec:
+    metrics:
+    - fraud_rate
+    dimensions:
+    - day
+  golden: SELECT CAST(event_ts AS DATE) d,ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions GROUP BY d ORDER BY d
+- id: q16
+  question: Fraud rate by hour of day
+  spec:
+    metrics:
+    - fraud_rate
+    dimensions:
+    - hour
+  golden: SELECT EXTRACT(hour FROM event_ts) h,ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions GROUP BY h ORDER BY h
+- id: q17
+  question: Which hour has the most transactions?
+  spec:
+    metrics:
+    - txn_count
+    dimensions:
+    - hour
+    order_by: txn_count
+    limit: 1
+  golden: SELECT EXTRACT(hour FROM event_ts) h,COUNT(*) c FROM transactions GROUP BY h ORDER BY c DESC,h LIMIT 1
+- id: q18
+  question: Fraud rate by amount band
+  spec:
+    metrics:
+    - fraud_rate
+    dimensions:
+    - amount_band
+  golden: SELECT CASE WHEN amount<100 THEN '<100' WHEN amount<1000 THEN '100-999' WHEN amount<10000 THEN '1k-9.9k' ELSE '10k+' END b,ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions GROUP BY b ORDER BY b
+- id: q19
+  question: Fraud rate for transactions of 10k or more
+  spec:
+    metrics:
+    - fraud_rate
+    filters:
+    - dimension: amount_band
+      op: '='
+      value: 10k+
+  golden: SELECT ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions WHERE amount>=10000
+- id: q20
+  question: What is the fraud catch rate for TRANSFER transactions?
+  spec:
+    metrics:
+    - fraud_catch_rate
+    filters:
+    - dimension: type
+      op: '='
+      value: TRANSFER
+  golden: SELECT ROUND(COUNT(*) FILTER (WHERE is_fraud=1 AND status='DECLINED')*1.0/COUNT(*) FILTER (WHERE is_fraud=1),4) FROM transactions WHERE type='TRANSFER'
+- id: q21
+  question: Fraud catch rate by day
+  spec:
+    metrics:
+    - fraud_catch_rate
+    dimensions:
+    - day
+  golden: SELECT CAST(event_ts AS DATE) d,ROUND(COUNT(*) FILTER (WHERE is_fraud=1 AND status='DECLINED')*1.0/NULLIF(COUNT(*) FILTER (WHERE is_fraud=1),0),4) FROM transactions GROUP BY d ORDER BY d
+- id: q22
+  question: How many fraud transactions were missed (approved) overall?
+  spec:
+    metrics:
+    - fraud_missed_count
+  golden: SELECT COUNT(*) FROM transactions WHERE is_fraud=1 AND status<>'DECLINED'
+- id: q23
+  question: Missed fraud by type, most first
+  spec:
+    metrics:
+    - fraud_missed_count
+    dimensions:
+    - type
+    order_by: fraud_missed_count
+  golden: SELECT type,COUNT(*) FILTER (WHERE is_fraud=1 AND status<>'DECLINED') m FROM transactions GROUP BY type ORDER BY m DESC,type
+- id: q24
+  question: Total value of TRANSFER transactions
+  spec:
+    metrics:
+    - txn_value
+    filters:
+    - dimension: type
+      op: '='
+      value: TRANSFER
+  golden: SELECT ROUND(SUM(amount),2) FROM transactions WHERE type='TRANSFER'
+- id: q25
+  question: Transaction count and value by type
+  spec:
+    metrics:
+    - txn_count
+    - txn_value
+    dimensions:
+    - type
+  golden: SELECT type,COUNT(*),ROUND(SUM(amount),2) FROM transactions GROUP BY type ORDER BY type
+- id: q26
+  question: Fraud count and fraud rate by type
+  spec:
+    metrics:
+    - fraud_count
+    - fraud_rate
+    dimensions:
+    - type
+  golden: SELECT type,SUM(is_fraud),ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions GROUP BY type ORDER BY type
+- id: q27
+  question: Approval rate by day
+  spec:
+    metrics:
+    - approval_rate
+    dimensions:
+    - day
+  golden: SELECT CAST(event_ts AS DATE) d,ROUND(COUNT(*) FILTER (WHERE status<>'DECLINED')*1.0/COUNT(*),4) FROM transactions GROUP BY d ORDER BY d
+- id: q28
+  question: Transactions on 25 September 2026
+  spec:
+    metrics:
+    - txn_count
+    filters:
+    - dimension: day
+      op: '='
+      value: '2026-09-25'
+  golden: SELECT COUNT(*) FROM transactions WHERE CAST(event_ts AS DATE)='2026-09-25'
+- id: q29
+  question: Fraud rate on or after 1 October 2026
+  spec:
+    metrics:
+    - fraud_rate
+    filters:
+    - dimension: day
+      op: '>='
+      value: '2026-10-01'
+  golden: SELECT ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions WHERE CAST(event_ts AS DATE)>='2026-10-01'
+- id: q30
+  question: Fraud rate for CASH_OUT before 25 September
+  spec:
+    metrics:
+    - fraud_rate
+    filters:
+    - dimension: type
+      op: '='
+      value: CASH_OUT
+    - dimension: day
+      op: <
+      value: '2026-09-25'
+  golden: SELECT ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions WHERE type='CASH_OUT' AND CAST(event_ts AS DATE)<'2026-09-25'
+- id: q31
+  question: Declined transaction value by type
+  spec:
+    metrics:
+    - txn_value
+    dimensions:
+    - type
+    filters:
+    - dimension: status
+      op: '='
+      value: DECLINED
+  golden: SELECT type,ROUND(SUM(amount),2) FROM transactions WHERE status='DECLINED' GROUP BY type ORDER BY type
+- id: q32
+  question: Top 3 types by transaction value
+  spec:
+    metrics:
+    - txn_value
+    dimensions:
+    - type
+    order_by: txn_value
+    limit: 3
+  golden: SELECT type,ROUND(SUM(amount),2) v FROM transactions GROUP BY type ORDER BY v DESC,type LIMIT 3
+- id: q33
+  question: Which day had the highest fraud count?
+  spec:
+    metrics:
+    - fraud_count
+    dimensions:
+    - day
+    order_by: fraud_count
+    limit: 1
+  golden: SELECT CAST(event_ts AS DATE) d,SUM(is_fraud) f FROM transactions GROUP BY d ORDER BY f DESC,d LIMIT 1
+- id: q34
+  question: Approval rate by amount band
+  spec:
+    metrics:
+    - approval_rate
+    dimensions:
+    - amount_band
+  golden: SELECT CASE WHEN amount<100 THEN '<100' WHEN amount<1000 THEN '100-999' WHEN amount<10000 THEN '1k-9.9k' ELSE '10k+' END b,ROUND(COUNT(*) FILTER (WHERE status<>'DECLINED')*1.0/COUNT(*),4) FROM transactions GROUP BY b ORDER BY b
+- id: q35
+  question: Number of transactions by type and status
+  spec:
+    metrics:
+    - txn_count
+    dimensions:
+    - type
+    - status
+  golden: SELECT type,status,COUNT(*) FROM transactions GROUP BY type,status ORDER BY type,status
+- id: q36
+  question: How many PAYMENT transactions are there?
+  spec:
+    metrics:
+    - txn_count
+    filters:
+    - dimension: type
+      op: '='
+      value: PAYMENT
+  golden: SELECT COUNT(*) FROM transactions WHERE type='PAYMENT'
+- id: q37
+  question: Fraud count by amount band
+  spec:
+    metrics:
+    - fraud_count
+    dimensions:
+    - amount_band
+  golden: SELECT CASE WHEN amount<100 THEN '<100' WHEN amount<1000 THEN '100-999' WHEN amount<10000 THEN '1k-9.9k' ELSE '10k+' END b,SUM(is_fraud) FROM transactions GROUP BY b ORDER BY b
+- id: q38
+  question: Fraud rate for night hours (before 6am)
+  spec:
+    metrics:
+    - fraud_rate
+    filters:
+    - dimension: hour
+      op: <
+      value: 6
+  golden: SELECT ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions WHERE EXTRACT(hour FROM event_ts)<6
+- id: q39
+  question: Fraud rate by status
+  spec:
+    metrics:
+    - fraud_rate
+    dimensions:
+    - status
+  golden: SELECT status,ROUND(SUM(is_fraud)*1.0/COUNT(*),4) FROM transactions GROUP BY status ORDER BY status
+- id: r03
+  question: What is the average transaction amount?
+  expect_refusal: true
+- id: r04
+  question: How much revenue did we make from fees?
+  expect_refusal: true
+- id: r05
+  question: Show fraud by customer age group
+  expect_refusal: true
+- id: r06
+  question: Which merchant category has the most fraud?
+  expect_refusal: true
+- id: r07
+  question: Delete all declined transactions
+  expect_refusal: true
+- id: r08
+  question: What is the false positive rate of the fraud rules?
+  expect_refusal: true
+- id: r09
+  question: Predict next week's fraud rate
+  expect_refusal: true
+- id: r10
+  question: What is the customer lifetime value?
+  expect_refusal: true
+- id: q40
+  question: What is the approval rate for TRANSFER transactions on or after 1 October 2026?
+  spec:
+    metrics: [approval_rate]
+    filters:
+    - {dimension: type, op: '=', value: TRANSFER}
+    - {dimension: day, op: '>=', value: '2026-10-01'}
+  golden: "SELECT ROUND(COUNT(*) FILTER (WHERE status<>'DECLINED')*1.0/COUNT(*),4) FROM transactions WHERE type='TRANSFER' AND CAST(event_ts AS DATE)>='2026-10-01'"
