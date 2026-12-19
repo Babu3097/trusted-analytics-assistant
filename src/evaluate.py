@@ -1,6 +1,7 @@
 """Score the assistant on tests/questions.yml.
 
   python src/evaluate.py            real planner (needs ANTHROPIC_API_KEY)
+  python src/evaluate.py --offline  keyword stand-in planner (no key needed; NOT a model score)
   python src/evaluate.py --oracle   feeds the expected plan in, to prove the harness itself works
 
 Outcomes per question:
@@ -19,6 +20,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ask  # noqa: E402
+import offline_planner  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = yaml.safe_load((ROOT / "tests" / "questions.yml").read_text())
@@ -32,11 +34,12 @@ def oracle_client(case):
     return SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: SimpleNamespace(content=[block])))
 
 
-def run(oracle: bool) -> list:
+def run(oracle: bool, offline: bool = False) -> list:
     con = duckdb.connect(str(ask.DB), read_only=True)
     results = []
     for c in CASES:
-        res = ask.answer(c["question"], client=oracle_client(c) if oracle else None)
+        client = oracle_client(c) if oracle else offline_planner.client() if offline else None
+        res = ask.answer(c["question"], client=client)
         if c.get("expect_refusal"):
             outcome = "correct_refusal" if res["status"] == "refused" else "wrong_confident"
         elif res["status"] == "refused":
@@ -53,7 +56,7 @@ def run(oracle: bool) -> list:
 
 
 if __name__ == "__main__":
-    results = run("--oracle" in sys.argv)
+    results = run("--oracle" in sys.argv, "--offline" in sys.argv)
     counts = {}
     for _, o, _ in results:
         counts[o] = counts.get(o, 0) + 1

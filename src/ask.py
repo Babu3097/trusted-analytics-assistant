@@ -1,4 +1,5 @@
 """Ask a question. Shows the spec, the SQL, the result and whether the checks passed."""
+import os
 import sys
 from pathlib import Path
 
@@ -13,6 +14,10 @@ DB = Path(__file__).resolve().parent.parent / "data" / "payments.duckdb"
 
 def answer(question: str, client=None, db: Path = DB) -> dict:
     out = {"question": question}
+    if client is None and not os.environ.get("ANTHROPIC_API_KEY"):
+        import offline_planner
+        client = offline_planner.client()      # no key: use the keyword stand-in
+        out["planner"] = "offline keyword stand-in (not an AI model)"
     try:
         spec = plan(question, client=client)
         sql, params = compile_sql(spec)
@@ -34,6 +39,8 @@ def answer(question: str, client=None, db: Path = DB) -> dict:
 
 if __name__ == "__main__":
     res = answer(" ".join(sys.argv[1:]) or "What is the overall fraud rate?")
+    if res.get("planner"):
+        print("Planner:", res["planner"])
     print("Status:", res["status"])
     if res["status"] == "refused":
         print("Reason:", res["reason"])
