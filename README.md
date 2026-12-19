@@ -63,7 +63,7 @@ SQL: SELECT type AS type, ROUND(AVG(is_fraud), 4) AS fraud_rate FROM transaction
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python src/load_data.py     # needs ~/payments-fraud-lakehouse/data/generated
+.venv/bin/python src/load_data.py     # uses ~/payments-fraud-lakehouse/data/generated if present, else the bundled sample
 .venv/bin/python -m pytest -q
 .venv/bin/python src/evaluate.py --oracle        # proves the scoring harness works (not a model score)
 ANTHROPIC_API_KEY=... .venv/bin/python src/evaluate.py   # real score
@@ -71,6 +71,9 @@ ANTHROPIC_API_KEY=... .venv/bin/python src/ask.py "What is the fraud rate for TR
 ```
 
 ## Data
+
+The repo ships a small sample (`data/sample/`, 26,378 rows). It is **fraud-enriched**, so fraud rates on it are much higher than on the full feed; use it to run the project, not to read results. Tests and CI run on it.
+
 
 The generated payments feed from my [payments-fraud-lakehouse](https://github.com/Babu3097/payments-fraud-lakehouse)
 project (about 635k clean transactions; 5,002 bad rows are quarantined, 6,400 duplicates removed).

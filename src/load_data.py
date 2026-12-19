@@ -14,10 +14,24 @@ COLS = ["event_id", "event_ts", "type", "amount", "customer_id", "counterparty_i
         "origin_balance_before", "origin_balance_after", "status", "decline_reason", "is_fraud", "source_system"]
 
 
+SAMPLE = Path(__file__).resolve().parent.parent / "data" / "sample" / "transactions_sample.csv.gz"
+
+
+def load_sample(db: Path = DB) -> None:
+    """Small fraud-enriched sample shipped in the repo, so anyone can run the project."""
+    con = duckdb.connect(str(db))
+    con.execute(f"CREATE OR REPLACE TABLE transactions AS SELECT * FROM read_csv('{SAMPLE}')")
+    con.execute("CREATE OR REPLACE TABLE transactions_quarantine AS SELECT * FROM transactions WHERE false")
+    n = con.execute("SELECT COUNT(*), SUM(is_fraud) FROM transactions").fetchone()
+    print(f"Loaded SAMPLE data: {n[0]:,} rows, {n[1]:,} fraud (fraud-enriched, so rates differ from the full feed)")
+    con.close()
+
+
 def main(src: Path = SRC, db: Path = DB) -> None:
     files = sorted(src.glob("transactions_*.jsonl"))
     if not files:
-        sys.exit(f"No transactions_*.jsonl files in {src}")
+        print(f"No transactions_*.jsonl files in {src}; using the bundled sample.")
+        return load_sample(db)
     con = duckdb.connect(str(db))
     cols = ", ".join(f"'{c}': 'VARCHAR'" for c in COLS)
     con.execute(f"""CREATE OR REPLACE TEMP TABLE raw AS

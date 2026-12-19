@@ -22,7 +22,7 @@ def fake_client(name, payload):
 
 def test_answers_through_fake_planner():
     res = ask.answer("fraud rate?", client=fake_client("plan_query", {"metrics": ["fraud_rate"]}))
-    assert res["status"] == "answered" and 0 < res["rows"][0][0] < 0.01
+    assert res["status"] == "answered" and 0 < res["rows"][0][0] < 1
 
 
 def test_refusal_from_planner():
