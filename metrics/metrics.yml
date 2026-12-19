@@ -1,0 +1,35 @@
+# Governed metric definitions. The assistant may only use what is listed here.
+# Definitions follow payments-fraud-lakehouse/docs/kpis.md.
+table: transactions
+
+dimensions:
+  type:        {sql: type,                         description: Transaction type (CASH_OUT, TRANSFER, PAYMENT, ...)}
+  status:      {sql: status,                       description: APPROVED or DECLINED}
+  day:         {sql: "CAST(event_ts AS DATE)",     description: Calendar day of the transaction}
+  hour:        {sql: "EXTRACT(hour FROM event_ts)", description: Hour of day 0-23}
+  amount_band:
+    sql: "CASE WHEN amount < 100 THEN '<100' WHEN amount < 1000 THEN '100-999' WHEN amount < 10000 THEN '1k-9.9k' ELSE '10k+' END"
+    description: Amount band
+
+metrics:
+  txn_count:
+    sql: "COUNT(*)"
+    description: Number of transactions
+  txn_value:
+    sql: "ROUND(SUM(amount), 2)"
+    description: Sum of amount
+  approval_rate:
+    sql: "ROUND(AVG(CASE WHEN status = 'DECLINED' THEN 0.0 ELSE 1.0 END), 4)"
+    description: Approved transactions divided by all transactions (declined = status DECLINED)
+  fraud_count:
+    sql: "SUM(is_fraud)"
+    description: Transactions labelled fraud (is_fraud = 1)
+  fraud_rate:
+    sql: "ROUND(AVG(is_fraud), 4)"
+    description: Fraud transactions divided by all transactions
+  fraud_missed_count:
+    sql: "SUM(CASE WHEN is_fraud = 1 AND status <> 'DECLINED' THEN 1 ELSE 0 END)"
+    description: Fraud transactions that were approved
+  fraud_catch_rate:
+    sql: "ROUND(SUM(CASE WHEN is_fraud = 1 AND status = 'DECLINED' THEN 1.0 ELSE 0 END) / NULLIF(SUM(is_fraud), 0), 4)"
+    description: Fraud declined divided by all fraud

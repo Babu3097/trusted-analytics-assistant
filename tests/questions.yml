@@ -1,0 +1,45 @@
+# Test set. "spec" is what the planner should produce; "golden" is hand-written SQL that
+# does NOT use the compiler, so the two paths check each other.
+# Grows towards 50 questions.
+- id: q01
+  question: How many transactions are there in total?
+  spec: {metrics: [txn_count]}
+  golden: "SELECT COUNT(*) FROM transactions"
+
+- id: q02
+  question: What is the overall fraud rate?
+  spec: {metrics: [fraud_rate]}
+  golden: "SELECT ROUND(SUM(is_fraud) * 1.0 / COUNT(*), 4) FROM transactions"
+
+- id: q03
+  question: Fraud rate by transaction type, highest first
+  spec: {metrics: [fraud_rate], dimensions: [type], order_by: fraud_rate}
+  golden: "SELECT type, ROUND(SUM(is_fraud) * 1.0 / COUNT(*), 4) AS r FROM transactions GROUP BY type ORDER BY r DESC, type"
+
+- id: q04
+  question: What is the approval rate for TRANSFER transactions?
+  spec: {metrics: [approval_rate], filters: [{dimension: type, op: "=", value: TRANSFER}]}
+  golden: "SELECT ROUND(COUNT(*) FILTER (WHERE status <> 'DECLINED') * 1.0 / COUNT(*), 4) FROM transactions WHERE type = 'TRANSFER'"
+
+- id: q05
+  question: How much fraud was approved (missed) per day?
+  spec: {metrics: [fraud_missed_count], dimensions: [day]}
+  golden: "SELECT CAST(event_ts AS DATE) d, COUNT(*) FILTER (WHERE is_fraud = 1 AND status <> 'DECLINED') FROM transactions GROUP BY d ORDER BY d"
+
+- id: q06
+  question: What share of fraud do we decline?
+  spec: {metrics: [fraud_catch_rate]}
+  golden: "SELECT ROUND(COUNT(*) FILTER (WHERE is_fraud = 1 AND status = 'DECLINED') * 1.0 / COUNT(*) FILTER (WHERE is_fraud = 1), 4) FROM transactions"
+
+- id: q07
+  question: Total value by amount band
+  spec: {metrics: [txn_value], dimensions: [amount_band]}
+  golden: "SELECT CASE WHEN amount < 100 THEN '<100' WHEN amount < 1000 THEN '100-999' WHEN amount < 10000 THEN '1k-9.9k' ELSE '10k+' END b, ROUND(SUM(amount), 2) FROM transactions GROUP BY b ORDER BY b"
+
+# Questions the assistant must REFUSE rather than guess (not in the governed catalogue).
+- id: r01
+  question: What is the customer churn rate?
+  expect_refusal: true
+- id: r02
+  question: Which country has the most fraud?
+  expect_refusal: true
